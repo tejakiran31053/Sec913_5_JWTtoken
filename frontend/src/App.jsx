@@ -1,182 +1,170 @@
-import { useEffect, useRef, useState } from 'react';
-import { imgurl, callApi, apibaseurl } from './lib';
-import './App.css';
-import ProgressBar from './components/ProgressBar.jsx';
+// File Name: App.jsx
+
+import { useState, useEffect } from "react";
+import { imgurl, callApi } from "./lib.js";
+import "./App.css";
+
+import Auth        from "./pages/Auth";
+import Dashboard   from "./pages/Dashboard";
+import TaskManager from "./pages/TaskManager";
+import UserManager from "./pages/UserManager";
+import Profile     from "./pages/Profile";
+import RolesManager from "./pages/RolesManager";
+import JwtDemo     from "./components/JwtDemo";
 
 const App = () => {
-    const [isSignin, setIsSignIn] = useState(true);
-    const finput = useRef();
-    const [isProgress, setIsProgress] = useState(false);
-    const [errorData, setErrorData] = useState({});
+    const [activeMenu, setActiveMenu] = useState(null);
+    const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [userData,   setUserData]   = useState(null);
 
-    const [signupData, setSignupData] = useState({
-        fullname: "",
-        phone: "",
-        email: "",
-        password: "",
-        retypepassword: ""
-    });
+    useEffect(() => {
+        const token = sessionStorage.getItem("jwt");
+        if (token) {
+            callApi("GET", "http://127.0.0.1:8000/authservice/uinfo", null, null, uinfoHandler, token);
+        }
+    }, []);
 
-    const [signinData, setSigninData] = useState({
-        username: "",
-        password: ""
-    });
-
-    useEffect(()=>{
-        setTimeout(() => {finput.current?.focus();}, 0);
-    }, [isSignin]);
-
-    function switchWindow(){
-        setIsSignIn(prev => !prev);
-        setErrorData({});
-        setSigninData({
-            username: "",
-            password: ""
-        });
-
-        setSignupData({
-            fullname: "",
-            phone: "",
-            email: "",
-            password: "",
-            retypepassword: ""
-        });
+    function uinfoHandler(res) {
+        if (res.code === 200) {
+            setUserData(res);
+            setIsLoggedIn(true);
+        } else {
+            alert("Failed to fetch user info: " + res.message);
+            sessionStorage.removeItem("jwt");
+        }
     }
 
-    function handleSigninInput(e){
-        const {name, value} = e.target;
-        setSigninData({...signinData, [name]: value});
+    function logout() {
+        sessionStorage.removeItem("jwt");
+        setIsLoggedIn(false);
+        setUserData(null);
+        setActiveMenu(null);
     }
 
-    function handleSignupInput(e){
-        const {name, value} = e.target;
-        setSignupData({...signupData, [name]: value});
+    // ── FIXED sidebar menus — always shown, not dependent on DB ──────────────
+    const MAIN_MENUS = [
+        { menu: "Dashboard",    emoji: "🏠", bg: "#2563eb" },
+        { menu: "My Task",      emoji: "📋", bg: "#e05252" },
+        { menu: "Task Manager", emoji: "⚙️", bg: "#0891b2" },
+        { menu: "User Manager", emoji: "👥", bg: "#7c3aed" },
+        { menu: "My Profile",   emoji: "👤", bg: "#e8a020" },
+    ];
+
+    const REPORT_MENUS = [
+        { menu: "Roles",        emoji: "🔑", bg: "#6c5ce7" },
+    ];
+
+    const TOOL_MENUS = [
+        { menu: "JWT Demo",     emoji: "🔐", bg: "#10b981" },
+    ];
+
+    // ── Render the correct page based on selected menu ────────────────────────
+    function renderContent() {
+        if (activeMenu === null)
+            return (
+                <div className="page-welcome">
+                    <div className="welcome-icon">👈</div>
+                    <h2>Select a menu item</h2>
+                    <p>Choose an option from the sidebar to get started.</p>
+                </div>
+            );
+
+        const { menu } = activeMenu;
+
+        switch (menu) {
+            case "Dashboard":    return <Dashboard userData={userData} />;
+            case "My Task":      return <TaskManager />;
+            case "Task Manager": return <TaskManager />;
+            case "User Manager": return <UserManager />;
+            case "My Profile":   return <Profile userData={userData} />;
+            case "Roles":        return <RolesManager />;
+            case "JWT Demo":  return <JwtDemo />;
+            default:
+                return (
+                    <div className="page-welcome">
+                        <div className="welcome-icon">🔍</div>
+                        <h2>Page Not Found</h2>
+                        <p>This section is under construction.</p>
+                    </div>
+                );
+        }
     }
 
-    function validateSignup(){
-        let errors = {};
-        if(signupData.fullname === "") errors.fullname = true;
-        if(signupData.phone === "") errors.phone = true;
-        if(signupData.email === "") errors.email = true;
-        if(signupData.password === "") errors.password = true;
-        if(signupData.retypepassword === "" || signupData.password !== signupData.retypepassword) errors.retypepassword = true;
-        setErrorData(errors);
-        return Object.keys(errors).length > 0;
+    // ── Nav item component ────────────────────────────────────────────────────
+    function NavItem({ item }) {
+        const isActive = activeMenu?.menu === item.menu;
+        return (
+            <div
+                className={"dash-nav-item" + (isActive ? " active" : "")}
+                onClick={() => setActiveMenu(item)}
+            >
+                <span
+                    className="nav-icon-badge"
+                    style={{ background: item.bg || "rgba(255,255,255,0.2)" }}
+                >
+                    {item.emoji}
+                </span>
+                <span>{item.menu}</span>
+            </div>
+        );
     }
 
-    function validateSignin(){
-        let errors = {};
-        if(signinData.username === "") errors.username = true;
-        if(signinData.password === "") errors.password = true;
-        setErrorData(errors);
-        return Object.keys(errors).length > 0;
-    }
+    if (isLoggedIn && userData) {
+        return (
+            <div className="dashboard-app">
 
-    function signin(){
-        /*Connect backend using callApi() function from lib.js
-        Refer lib.js for callApi() parameters*/
-        if(validateSignin())
-            return;
+                {/* ── Top Header ── */}
+                <header className="dash-header">
+                    <div className="dash-logo">
+                        <img src={imgurl + "logo.png"} alt="logo"
+                            onError={e => { e.target.style.display = "none"; }} />
+                        <div className="dash-logo-text">
+                            <span className="logo-title">Micro-Task</span>
+                            <span className="logo-sub">– Hub –</span>
+                        </div>
+                    </div>
+                    <div className="dash-user-info">
+                        <span className="dash-username">👋 {userData.fullname}</span>
+                        <button className="dash-user-btn" onClick={logout} title="Logout">⏻</button>
+                    </div>
+                </header>
 
-        setIsProgress(true);
-        callApi("POST", apibaseurl + "/authservice/signin", signinData, null, signinResponseHandler);
-    }
+                {/* ── Body: Sidebar + Content ── */}
+                <div className="dash-body">
 
-    function signup(){
-        /*Connect backend using callApi() function from lib.js
-        Refer lib.js for callApi() parameters*/
-        if(validateSignup())
-            return;
+                    <aside className="dash-sidebar">
+                        {/* Main menus — always visible */}
+                        {MAIN_MENUS.map(item => <NavItem key={item.menu} item={item} />)}
 
-        setIsProgress(true);
-        callApi("POST", apibaseurl + "/authservice/signup", signupData, null, signupResponseHandler);
-    }
+                        {/* Report section */}
+                        <div className="sidebar-section-label">Report</div>
+                        {REPORT_MENUS.map(item => <NavItem key={item.menu} item={item} />)}
 
-    function signinResponseHandler(res){
-        if(res.code != 200)
-            alert(res.message);
-        else{
-            localStorage.setItem("token", res.jwt);     
-            window.location.replace("/home");
-        }  
-        setIsProgress(false);
-    }
+                        {/* Tools section */}
+                        <div className="sidebar-section-label">Tools</div>
+                        {TOOL_MENUS.map(item => <NavItem key={item.menu} item={item} />)}
+                    </aside>
 
-    function signupResponseHandler(res){
-        alert(res.message);
-        setIsProgress(false);
-        setSignupData({
-            fullname: "",
-            phone: "",
-            email: "",
-            password: "",
-            retypepassword: ""
-        });
-        finput.current?.focus();
+                    {/* Main Content */}
+                    <main className="dash-main">
+                        <div className="dash-content-area">
+                            {renderContent()}
+                        </div>
+                        <footer className="dash-footer">
+                            Copyright &copy; Developed_by_Teja_2500031053. All rights reserved.
+                        </footer>
+                    </main>
+
+                </div>
+            </div>
+        );
     }
 
     return (
-        <div className='app'>
-            <div className='container' key={isSignin ? "signin" : "signup"}>
-                <div className='container-header'>
-                    <label>{isSignin ? "Login": "Create Account"}</label>
-                    <img src={imgurl + "logo.png"} alt='' />
-                </div>
-                <div className='container-content'>
-                    {isSignin? 
-                        <>
-                        <label>Username*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "user.png"} />
-                            <input type='text' ref={finput} className={errorData.username ? 'error' : ''} placeholder='Enter email id' autoComplete='off' name="username" value={signinData.username} onChange={(e)=>handleSigninInput(e)} />
-                        </div>
-                        <label>Password*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "padlock.png"} />
-                            <input type='password' className={errorData.password ? 'error' : ''} placeholder='Enter password' name='password' value={signinData.password} onChange={(e)=>handleSigninInput(e)} />
-                        </div>
-                        <p>Forgot <span>Password?</span></p>
-                        <button onClick={()=>signin()}>Let's start</button>
-                        <label onClick={()=>switchWindow()}>Don't have an account? <span>Sign up</span></label>
-                        </>
-                    :
-                        <>
-                        <label>Full Name*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "user.png"} />
-                            <input type='text' ref={finput} className={errorData.fullname ? 'error' : ''}  placeholder='Enter full name' autoComplete='off' name='fullname' value={signupData.fullname} onChange={(e)=>handleSignupInput(e)} />
-                        </div>
-                        <label>Mobile Number*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "phone.png"} />
-                            <input type='text' className={errorData.phone ? 'error' : ''} placeholder='Enter mobile number' autoComplete='off' name='phone' value={signupData.phone} onChange={(e)=>handleSignupInput(e)} />
-                        </div>
-                        <label>Email Address*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "email.png"} />
-                            <input type='text' className={errorData.email ? 'error' : ''} placeholder='Enter email id' autoComplete='off' name='email' value={signupData.email} onChange={(e)=>handleSignupInput(e)} />
-                        </div>
-                        <label>Password*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "padlock.png"} />
-                            <input type='password' className={errorData.password ? 'error' : ''} placeholder='Enter password' autoComplete='off' name='password' value={signupData.password} onChange={(e)=>handleSignupInput(e)} />
-                        </div>
-                        <label>Re-type Password*</label>
-                        <div className='input-group'>
-                            <img src={imgurl + "padlock.png"} />
-                            <input type='password' className={errorData.retypepassword ? 'error' : ''} placeholder='Re-type your password' autoComplete='off' name='retypepassword' value={signupData.retypepassword} onChange={(e)=>handleSignupInput(e)} />
-                        </div>
-                        <button onClick={()=>signup()}>Register</button>
-                        <label onClick={()=>switchWindow()}>Already have an account? <span>Sign in</span></label>
-                        </>
-                    }
-                </div>
-                <div className='container-footer'>Copyright @2500031053 (2026). All rights reserved.</div>
-            </div>
-
-            <ProgressBar isProgress={isProgress}/>
+        <div className="app">
+            <Auth setUserData={setUserData} setIsLoggedIn={setIsLoggedIn} />
         </div>
     );
-}
+};
 
 export default App;

@@ -33,8 +33,7 @@ public class JwtService {
 	}
 	
 	//Validate JWT
-	public Map<String, Object> validateJWT(String token)throws Exception
-	
+	public Map<String, Object> validateJWT(String token) throws Exception
 	{
 		Claims claims = Jwts.parser()
 							.verifyWith(key)
@@ -53,5 +52,41 @@ public class JwtService {
 
 		return payload;
 	}
-	
+
+	// ── NEW: Generate JWT with 3 custom claims (name, section, date) ────────
+	public String generateCustomJWT(String name, String section, String date) throws Exception
+	{
+		Map<String, Object> payload = new HashMap<>();
+		payload.put("name",    name);
+		payload.put("section", section);
+		payload.put("date",    date);
+
+		return Jwts.builder()
+				.claims(payload)
+				.issuedAt(new Date())
+				.expiration(new Date(new Date().getTime() + 86400000))
+				.signWith(key)
+				.compact();
+	}
+
+	// ── NEW: Validate custom JWT – returns name, section, date ──────────────
+	public Map<String, Object> validateCustomJWT(String token) throws Exception
+	{
+		Claims claims = Jwts.parser()
+							.verifyWith(key)
+							.build()
+							.parseSignedClaims(token)
+							.getPayload();
+
+		Date expiration = claims.getExpiration();
+		if (expiration == null || expiration.before(new Date()))
+			throw new Exception("Token has expired!");
+
+		Map<String, Object> payload = new HashMap<>();
+		payload.put("name",    claims.get("name"));
+		payload.put("section", claims.get("section"));
+		payload.put("date",    claims.get("date"));
+
+		return payload;
+	}
 }
